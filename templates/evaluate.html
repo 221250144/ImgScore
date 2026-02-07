@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图片质量评估系统 - {{ current_dimension }}</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            margin: 0;
+            padding: 8px;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        
+        .container {
+            max-width: 580px;
+            width: 100%;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 16px);
+            max-height: calc(100vh - 16px);
+            overflow: hidden;
+        }
+        
+        .top-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
+            flex-shrink: 0;
+        }
+        
+        h1 {
+            color: #333;
+            margin: 0;
+            font-size: 18px;
+            white-space: nowrap;
+        }
+        
+        .progress-info {
+            color: #666;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        
+        .progress-bar {
+            flex: 1;
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s ease;
+            border-radius: 3px;
+        }
+        
+        .main-content {
+            display: flex;
+            gap: 16px;
+            flex: 1;
+            min-height: 0;
+            align-items: flex-start;
+        }
+        
+        .image-section {
+            flex-shrink: 0;
+        }
+        
+        .image-preview {
+            width: 240px;
+            height: 240px;
+            object-fit: contain;
+            border-radius: 8px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+            background: #f5f5f5;
+        }
+        
+        .evaluation-form {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+        }
+        
+        .dimension-card {
+            background: #f8f9ff;
+            border-radius: 8px;
+            padding: 10px 12px;
+            border-left: 3px solid #667eea;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        
+        .dimension-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .dimension-title::before {
+            content: "📊";
+            font-size: 18px;
+        }
+        
+        .form-group {
+            margin-bottom: 8px;
+        }
+        
+        .form-group:last-child {
+            margin-bottom: 0;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 4px;
+            color: #555;
+            font-weight: 500;
+            font-size: 12px;
+        }
+        
+        textarea {
+            width: 100%;
+            padding: 6px 8px;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            font-size: 13px;
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+        
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        textarea {
+            resize: none;
+            min-height: 56px;
+            max-height: 80px;
+        }
+        
+        .score-slider-wrap {
+            margin-top: 6px;
+        }
+        
+        .score-slider-wrap input[type="range"] {
+            width: 100%;
+            height: 10px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: #e0e0e0;
+            border-radius: 5px;
+            outline: none;
+        }
+        
+        .score-slider-wrap input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #764ba2;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+        
+        .score-slider-wrap input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #764ba2;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+        
+        .score-value {
+            font-size: 14px;
+            font-weight: 600;
+            color: #667eea;
+            margin-top: 4px;
+        }
+        
+        .score-ticks {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #999;
+            margin-top: 2px;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-shrink: 0;
+        }
+        
+        .btn {
+            flex: 1;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #666;
+        }
+        
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+        
+        .score-hint {
+            font-size: 11px;
+            color: #999;
+            margin-top: 2px;
+        }
+        
+        .no-score-wrap {
+            margin-top: 8px;
+        }
+        
+        .no-score-wrap input {
+            margin-right: 6px;
+        }
+        
+        .no-score-wrap label {
+            display: inline;
+            font-weight: normal;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="top-row">
+            <h1>📸 图片质量评估</h1>
+            <span class="progress-info">{{ dimension_index + 1 }} / {{ total_dimensions }}</span>
+            <div class="progress-bar">
+                <div class="progress-fill" style="width: {{ ((dimension_index + 1) / total_dimensions * 100) }}%"></div>
+            </div>
+        </div>
+        
+        <div class="main-content">
+            <div class="image-section">
+                <img src="/{{ image_path }}" alt="待评估图片" class="image-preview" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'240\' height=\'240\'%3E%3Ctext x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dy=\'.3em\' font-size=\'14\'%3E加载失败%3C/text%3E%3C/svg%3E'">
+            </div>
+            
+            <form action="/submit_dimension" method="post" class="evaluation-form" id="evaluationForm">
+                <input type="hidden" name="image_filename" value="{{ image_filename }}">
+                <input type="hidden" name="dimension_index" value="{{ dimension_index }}">
+                <input type="hidden" name="current_dimension" value="{{ current_dimension }}">
+                
+                <div class="dimension-card">
+                    <div class="dimension-title">{{ current_dimension }}</div>
+                    
+                    <div class="form-group">
+                        <label>评分 0～10 分（整数，可选）</label>
+                        <input type="hidden" name="score" id="score" value="{{ saved_score }}">
+                        <div class="score-slider-wrap">
+                            <input type="range" id="scoreSlider" min="0" max="10" step="1" value="{{ saved_score if saved_score is not none and saved_score != '' else '0' }}">
+                            <div class="score-value">当前：<span id="scoreDisplay">0</span> 分</div>
+                            <div class="score-ticks">
+                                <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
+                            </div>
+                        </div>
+                        <div class="no-score-wrap">
+                            <input type="checkbox" id="noScore">
+                            <label for="noScore">本项不评分</label>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="comment">评价（可选）</label>
+                        <textarea 
+                            id="comment" 
+                            name="comment" 
+                            placeholder="选填"
+                        >{{ saved_comment }}</textarea>
+                    </div>
+                </div>
+                
+                <div class="btn-group">
+                <button type="button" class="btn btn-secondary" onclick="window.location.href='/'">
+                    返回上传
+                </button>
+                {% if dimension_index + 1 < total_dimensions %}
+                <button type="submit" class="btn btn-primary">
+                    下一个维度 →
+                </button>
+                {% else %}
+                <button type="submit" class="btn btn-primary">
+                    完成评估 ✓
+                </button>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+    
+    <script>
+        (function() {
+            var scoreHidden = document.getElementById('score');
+            var scoreSlider = document.getElementById('scoreSlider');
+            var scoreDisplay = document.getElementById('scoreDisplay');
+            var noScore = document.getElementById('noScore');
+            
+            function updateScore() {
+                if (noScore.checked) {
+                    scoreHidden.value = '';
+                    scoreSlider.disabled = true;
+                    scoreDisplay.textContent = '—';
+                } else {
+                    scoreSlider.disabled = false;
+                    var v = parseInt(scoreSlider.value, 10);
+                    scoreHidden.value = v;
+                    scoreDisplay.textContent = v;
+                }
+            }
+            
+            scoreSlider.addEventListener('input', function() {
+                scoreDisplay.textContent = this.value;
+                scoreHidden.value = noScore.checked ? '' : this.value;
+            });
+            
+            noScore.addEventListener('change', function() {
+                if (this.checked) {
+                    scoreHidden.value = '';
+                    scoreDisplay.textContent = '—';
+                    scoreSlider.disabled = true;
+                } else {
+                    scoreSlider.disabled = false;
+                    var v = scoreSlider.value;
+                    scoreHidden.value = v;
+                    scoreDisplay.textContent = v;
+                }
+            });
+            
+            // 初始状态：默认要评分，滑块显示当前值
+            scoreDisplay.textContent = scoreSlider.value;
+        })();
+    </script>
+</body>
+</html>
