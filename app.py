@@ -17,14 +17,40 @@ UPLOAD_FOLDER = 'uploads'
 EXCEL_FILE = 'evaluation_results.xlsx'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'}
 
-# 评估维度配置
-EVALUATION_DIMENSIONS = [
-    '整体',
-    '面部',
-    '衣服',
-    '光线',
-    '噪点'
+# 图片类型
+IMAGE_TYPE_PORTRAIT = '人像'
+IMAGE_TYPE_LANDSCAPE = '风景'
+
+# 人像评估维度（6 个）
+PORTRAIT_DIMENSIONS = [
+    '面部纹理',
+    '面部锐度',
+    '毛发质感',
+    '服饰纹理',
+    '中暗调噪点控制',
+    '整体真实感',
 ]
+
+# 风景/背景评估维度（5 个）
+LANDSCAPE_DIMENSIONS = [
+    '背景纹理连续性',
+    '背景锐度',
+    '背景噪点控制',
+    '阴影区域细节',
+    '背景整体层次感',
+]
+
+# Excel 表头顺序：人像维度 + 风景维度（统一表结构，按类型只填对应列）
+ALL_DIMENSIONS_ORDERED = PORTRAIT_DIMENSIONS + LANDSCAPE_DIMENSIONS
+
+
+def get_dimensions_for_type(image_type):
+    """根据图片类型返回该类型的评估维度列表"""
+    if image_type == IMAGE_TYPE_PORTRAIT:
+        return PORTRAIT_DIMENSIONS
+    if image_type == IMAGE_TYPE_LANDSCAPE:
+        return LANDSCAPE_DIMENSIONS
+    return PORTRAIT_DIMENSIONS  # 默认
 
 # 确保上传文件夹存在
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
@@ -53,9 +79,9 @@ def resize_image(image_path, fixed_size=FIXED_IMAGE_SIZE):
         return None
 
 def _excel_columns():
-    """返回表头列名列表（与 Excel 列顺序一致）"""
-    cols = ['图片']
-    for d in EVALUATION_DIMENSIONS:
+    """返回表头列名列表：图片、类型、各维度得分/评价（人像+风景）、评估时间"""
+    cols = ['图片', '类型']
+    for d in ALL_DIMENSIONS_ORDERED:
         cols.append(f'{d}_得分')
         cols.append(f'{d}_评价')
     cols.append('评估时间')
@@ -72,14 +98,14 @@ def init_excel_file():
         wb.save(EXCEL_FILE)
         wb.close()
 
-def save_evaluation(image_path, evaluations):
-    """保存评估结果到Excel文件，用 openpyxl 追加行并插入图片，不覆盖已有内容"""
+def save_evaluation(image_path, evaluations, image_type):
+    """保存评估结果到Excel文件，用 openpyxl 追加行并插入图片，不覆盖已有内容。image_type 为 人像 或 风景。"""
     init_excel_file()
     
     cols = _excel_columns()
-    # 构建当前行数据（顺序与 cols 一致）
-    row_values = ['']  # A列图片占位
-    for d in EVALUATION_DIMENSIONS:
+    # 行数据顺序与表头一致：图片(空)、类型、各维度得分/评价、评估时间
+    row_values = ['', image_type]
+    for d in ALL_DIMENSIONS_ORDERED:
         row_values.append(evaluations.get(d, {}).get('score', ''))
         row_values.append(evaluations.get(d, {}).get('comment', ''))
     row_values.append(datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
@@ -138,6 +164,11 @@ def upload_file():
         flash('请选择要上传的图片')
         return redirect(url_for('index'))
     
+    image_type = request.form.get('image_type', '').strip()
+    if image_type not in (IMAGE_TYPE_PORTRAIT, IMAGE_TYPE_LANDSCAPE):
+        flash('请选择图片类型：人像 或 风景')
+        return redirect(url_for('index'))
+    
     if file and allowed_file(file.filename):
         # 生成唯一文件名
         filename = secure_filename(file.filename)
@@ -145,8 +176,9 @@ def upload_file():
         filepath = os.path.join(UPLOAD_FOLDER, unique_filename)
         file.save(filepath)
         
-        # 初始化评估session
+        # 初始化评估 session（含图片类型，决定评估维度）
         session['image_filename'] = unique_filename
+        session['image_type'] = image_type
         session['current_dimension'] = 0
         session['evaluations'] = {}
         
@@ -161,11 +193,14 @@ def evaluate():
     """评估页面：显示图片和单个维度的评估表单"""
     dimension_index = request.args.get('dimension_index', type=int, default=0)
     
-    # 从session获取图片信息
+    # 从 session 获取图片信息与类型
     image_filename = session.get('image_filename')
-    if not image_filename:
-        flash('请先上传图片')
+    image_type = session.get('image_type')
+    if not image_filename or not image_type:
+        flash('请先上传图片并选择类型')
         return redirect(url_for('index'))
+    
+    dimensions = get_dimensions_for_type(image_type)
     
     # 检查文件是否存在
     filepath = os.path.join(UPLOAD_FOLDER, image_filename)
@@ -174,23 +209,24 @@ def evaluate():
         return redirect(url_for('index'))
     
     # 检查维度索引是否有效
-    if dimension_index < 0 or dimension_index >= len(EVALUATION_DIMENSIONS):
+    if dimension_index < 0 or dimension_index >= len(dimensions):
         flash('无效的评估维度')
         return redirect(url_for('index'))
     
-    current_dimension = EVALUATION_DIMENSIONS[dimension_index]
+    current_dimension = dimensions[dimension_index]
     
     # 获取已保存的评估数据（如果有）
     evaluations = session.get('evaluations', {})
     saved_score = evaluations.get(current_dimension, {}).get('score', '')
     saved_comment = evaluations.get(current_dimension, {}).get('comment', '')
     
-    return render_template('evaluate.html', 
+    return render_template('evaluate.html',
                          image_path=os.path.join('uploads', image_filename),
                          image_filename=image_filename,
+                         image_type=image_type,
                          current_dimension=current_dimension,
                          dimension_index=dimension_index,
-                         total_dimensions=len(EVALUATION_DIMENSIONS),
+                         total_dimensions=len(dimensions),
                          saved_score=saved_score,
                          saved_comment=saved_comment)
 
@@ -223,11 +259,14 @@ def submit_dimension():
     }
     session.modified = True
     
+    image_type = session.get('image_type')
+    dimensions = get_dimensions_for_type(image_type) if image_type else []
+    
     # 检查是否是最后一个维度
-    if dimension_index + 1 >= len(EVALUATION_DIMENSIONS):
-        # 所有维度评估完成，保存到Excel
+    if dimension_index + 1 >= len(dimensions):
+        # 所有维度评估完成，保存到 Excel
         full_image_path = os.path.join(UPLOAD_FOLDER, image_filename)
-        save_evaluation(full_image_path, session['evaluations'])
+        save_evaluation(full_image_path, session['evaluations'], image_type)
         
         # 删除原图（不需要存储原图）
         try:
@@ -236,8 +275,9 @@ def submit_dimension():
         except Exception as e:
             print(f"删除原图时出错: {e}")
         
-        # 清理session
+        # 清理 session
         session.pop('image_filename', None)
+        session.pop('image_type', None)
         session.pop('evaluations', None)
         session.pop('current_dimension', None)
         
